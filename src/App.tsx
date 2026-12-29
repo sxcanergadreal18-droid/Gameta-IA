@@ -33,6 +33,14 @@ import { MultimediaStudio } from './components/MultimediaStudio';
 import { VoiceAudioStudio } from './components/VoiceAudioStudio';
 import { NodeMonitorWorkspace } from './components/NodeMonitorWorkspace';
 import { SolarisCubeWorkspace } from './components/SolarisCubeWorkspace';
+import { MsnAccessGate } from './components/MsnAccessGate';
+import { MsnProfileMenu } from './components/MsnProfileMenu';
+import {
+  MsnLocalProfile,
+  MsnLocalSession,
+  loadActiveMsnSession,
+  signOutLocalMsnSession,
+} from './utils/msnLocalAuth';
 import {
   AvatarScenarioId,
   EmailNotificationRecord,
@@ -75,6 +83,11 @@ function parseInitialTab(): TabId {
 }
 
 export default function App() {
+  const [msnAuth, setMsnAuth] = useState<{
+    session: MsnLocalSession;
+    profile: MsnLocalProfile;
+  } | null>(() => loadActiveMsnSession());
+
   const [activeTab, setActiveTab] = useState<TabId>(parseInitialTab);
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
@@ -338,13 +351,21 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!msnAuth) return;
     void syncNodes();
     void refreshEmailNotifications();
     const timer = window.setInterval(() => {
       void refreshEmailNotifications();
     }, 25000);
     return () => window.clearInterval(timer);
-  }, [syncNodes, refreshEmailNotifications]);
+  }, [msnAuth, syncNodes, refreshEmailNotifications]);
+
+  const handleMsnSignOut = useCallback(() => {
+    signOutLocalMsnSession();
+    setMsnAuth(null);
+    setGlobeOpen(false);
+    setNotificationsOpen(false);
+  }, []);
 
   useEffect(() => {
     const unsubscribe = initAuth((authUser) => {
@@ -490,15 +511,24 @@ export default function App() {
     });
   };
 
+  if (!msnAuth) {
+    return (
+      <div className="relative min-h-screen bg-[#050207] text-slate-100 flex flex-col">
+        <SxcanrCubeBackdrop />
+        <MsnAccessGate onAuthenticated={(auth) => setMsnAuth(auth)} />
+      </div>
+    );
+  }
+
   return (
     <div className="relative min-h-screen bg-[#050207] text-slate-100 flex flex-col">
       {activeTab !== '3d' && <SxcanrCubeBackdrop />}
 
-      {/* Top Bar: 3 clearly separated zones (Brand / Nav / Auth + Sistemobile) */}
+      {/* Top Bar: 3 clearly separated zones (Brand / Nav / Auth + Profile) */}
       <header className="sticky top-0 z-30 bg-[#08040B]/84 border-b border-red-500/25">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-[4.25rem] py-2 flex flex-wrap md:flex-nowrap items-center justify-between gap-4 md:gap-6">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-5 min-h-[4.25rem] py-2 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 md:gap-4">
           {/* Zone 1: Brand Wordmark + Pink-Haired Musa Avatar */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <img
               src={AVATAR_ASSET_PATH}
               alt="Perfil Gameta"
@@ -512,7 +542,7 @@ export default function App() {
           {/* Zone 2: Primary Navigation (single-line per button, wraps cleanly on narrow viewports) */}
           <nav
             aria-label="Módulos principales de Gameta"
-            className="order-3 md:order-2 w-full md:w-auto flex flex-wrap md:flex-nowrap items-center gap-1.5"
+            className="order-3 md:order-2 w-full md:w-auto flex flex-wrap md:flex-nowrap items-center gap-1"
           >
             {NAV_TABS.map((tab) => {
               const active = activeTab === tab.id;
@@ -524,7 +554,7 @@ export default function App() {
                     setActiveTab(tab.id);
                     setAvatarScenario(pickScenarioForTab(tab.id));
                   }}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] xl:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-gradient-to-r from-fuchsia-500 to-cyan-500 text-slate-950 font-semibold shadow-[0_0_14px_rgba(34,211,238,0.28)]'
                       : 'text-slate-200 hover:text-white hover:bg-white/10'
@@ -536,8 +566,8 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Globe Superagent, Mail Notifications, Sistemobile & Account */}
-          <div className="order-2 md:order-3 flex items-center gap-2 shrink-0">
+          {/* Zone 3: Globe Superagent, Mail Notifications, MSN Local Profile & Google Account */}
+          <div className="order-2 md:order-3 w-full md:w-auto flex flex-wrap md:flex-nowrap items-center justify-end gap-2 md:shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -555,7 +585,7 @@ export default function App() {
               }`}
             >
               <Globe2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Globo</span>
+              <span className="hidden 2xl:inline">Globo</span>
             </button>
 
             <button
@@ -580,11 +610,13 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => void syncBridge('sistemobile')}
-              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#140D28] border border-cyan-400/40 text-xs font-medium text-cyan-200 hover:border-fuchsia-400/70 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#140D28] border border-cyan-400/40 text-xs font-medium text-cyan-200 hover:border-fuchsia-400/70 hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               <span>Sistemobile</span>
               <ExternalLink className="w-3.5 h-3.5 text-cyan-300" />
             </a>
+
+            <MsnProfileMenu profile={msnAuth.profile} onSignOut={handleMsnSignOut} />
 
             {user ? (
               <div className="flex items-center gap-2">
@@ -605,6 +637,7 @@ export default function App() {
                 type="button"
                 onClick={() => void handleSignIn()}
                 disabled={authLoading}
+                aria-label="Iniciar sesión con Google"
                 className="gsi-material-button"
               >
                 <div className="gsi-material-button-content-wrapper">
@@ -629,7 +662,13 @@ export default function App() {
                     </svg>
                   </div>
                   <span className="gsi-material-button-contents">
-                    {authLoading ? 'Conectando...' : 'Iniciar sesión con Google'}
+                    {authLoading ? (
+                      'Conectando...'
+                    ) : (
+                      <>
+                        <span className="hidden 2xl:inline">Iniciar sesión con </span>Google
+                      </>
+                    )}
                   </span>
                 </div>
               </button>

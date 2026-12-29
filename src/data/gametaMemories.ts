@@ -33,7 +33,7 @@ export const ECOSYSTEM_BRIDGES: EcosystemBridgeTarget[] = [
 export interface GametaMemoryModule {
   id: string;
   title: string;
-  source: 'SOUL.md' | 'MEMORY.md' | 'MetaAI_MEMORY_y_SOUL.pdf' | 'ECOSYSTEM';
+  source: 'SOUL.md' | 'MEMORY.md' | 'CREATIVE_GUIDELINES' | 'ECOSYSTEM';
   summary: string;
   instructionFragment: string;
 }
@@ -77,7 +77,7 @@ export const GAMETA_CORE_MEMORIES: GametaMemoryModule[] = [
   {
     id: 'mem-creative-hebrew',
     title: 'Guiones, Videos Cortos y Regla de Hebreo',
-    source: 'MetaAI_MEMORY_y_SOUL.pdf',
+    source: 'CREATIVE_GUIDELINES',
     summary:
       'Preferencia por videos dinámicos de 5–16s con estilo realista luminoso y formato hebreo arriba / español abajo cuando se solicite.',
     instructionFragment:
