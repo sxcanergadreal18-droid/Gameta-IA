@@ -120,3 +120,39 @@
   animation: musaGlow 3.6s ease-in-out infinite;
 }
 
+@keyframes solarisCubeSpin {
+  0% {
+    transform: rotateX(-18deg) rotateY(0deg);
+  }
+  50% {
+    transform: rotateX(14deg) rotateY(180deg);
+  }
+  100% {
+    transform: rotateX(-18deg) rotateY(360deg);
+  }
+}
+
+.solaris-cube-stage {
+  perspective: 900px;
+}
+
+.solaris-cube-body {
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.solaris-cube-spinning {
+  animation: solarisCubeSpin 18s linear infinite;
+}
+
+.solaris-cube-face {
+  backface-visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .solaris-cube-spinning {
+    animation: none;
+  }
+}
+
+

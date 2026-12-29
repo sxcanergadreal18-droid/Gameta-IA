@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Bell,
   BookmarkPlus,
   Brain,
+  Camera,
   Check,
   Code2,
   Copy,
@@ -9,6 +11,8 @@ import {
   Globe,
   Laptop,
   Loader2,
+  Monitor,
+  RefreshCw,
   Send,
   Sparkles,
 } from 'lucide-react';
@@ -18,15 +22,23 @@ import {
   GAMETA_SOUL_TRUTHS,
 } from '../data/gametaMemories';
 import { validateEcosystemBridgeUrl } from '../utils/gametaMath';
+import {
+  AvatarScenarioId,
+  VisionSourceMode,
+  pickScenarioForPrompt,
+} from '../utils/superAgent';
 import { AvatarMood, MusaAvatarStage } from './MusaAvatarStage';
 
 interface DeveloperLaptopWorkspaceProps {
   activeMemoryIds: string[];
   onToggleMemory: (memoryId: string) => void;
-  onSyncBridge: (bridgeId: 'sistemobile' | 'centro-familiar') => Promise<void>;
+  onSyncBridge: (bridgeId: 'sistemobile' | 'centro-familiar' | 'msn-digital') => Promise<void>;
   bridgeStatus: string | null;
-  floatingAvatar: boolean;
-  onToggleFloatingAvatar: () => void;
+  scenario: AvatarScenarioId;
+  onSelectScenario: (scenario: AvatarScenarioId) => void;
+  onOpenGlobe: (source?: VisionSourceMode) => void;
+  onOpenNotifications: () => void;
+  unreadMailCount: number;
   isSignedIn: boolean;
   onSaveToMemory: (title: string, body: string) => Promise<void>;
   onRefreshNodes: () => Promise<void>;
@@ -45,14 +57,17 @@ export const DeveloperLaptopWorkspace: React.FC<DeveloperLaptopWorkspaceProps> =
   onToggleMemory,
   onSyncBridge,
   bridgeStatus,
-  floatingAvatar,
-  onToggleFloatingAvatar,
+  scenario,
+  onSelectScenario,
+  onOpenGlobe,
+  onOpenNotifications,
+  unreadMailCount,
   isSignedIn,
   onSaveToMemory,
   onRefreshNodes,
 }) => {
   const [browserTab, setBrowserTab] = useState<'dev' | 'memories' | 'bridges'>('dev');
-  const [addressBar, setAddressBar] = useState('gameta://laptop-dev/asistente');
+  const [addressBar, setAddressBar] = useState('gameta://laptop-linux/superagente');
   const [devPrompt, setDevPrompt] = useState('');
   const [devModel, setDevModel] = useState('gemini-3.5-flash-lite');
   const [devUseSearch, setDevUseSearch] = useState(false);
@@ -76,6 +91,7 @@ export const DeveloperLaptopWorkspace: React.FC<DeveloperLaptopWorkspaceProps> =
     const query = (customPrompt ?? devPrompt).trim();
     if (!query) return;
     if (customPrompt) setDevPrompt(customPrompt);
+    onSelectScenario(pickScenarioForPrompt(query, scenario));
     setDevLoading(true);
     setDevError(null);
     setSavedNotice(null);
@@ -131,32 +147,19 @@ export const DeveloperLaptopWorkspace: React.FC<DeveloperLaptopWorkspaceProps> =
 
   return (
     <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-      {/* Left Column: Moving Musa-Style Developer Avatar + Quick Ecosystem Bridges */}
+      {/* Left Column: Dynamic Video Avatar + Quick Ecosystem Bridges */}
       <aside className="lg:col-span-4 space-y-5">
-        {!floatingAvatar ? (
-          <MusaAvatarStage
-            mood={avatarMood}
-            onToggleFloating={onToggleFloatingAvatar}
-            onSpeakSample={() => void handleSpeak()}
-            speakingBusy={speakingBusy}
-          />
-        ) : (
-          <div className="rounded-2xl bg-[#0D0A1A]/90 border border-fuchsia-500/30 p-4 space-y-3">
-            <div className="text-sm font-display font-semibold text-white">
-              Avatar en modo flotante móvil
-            </div>
-            <p className="text-xs text-slate-300">
-              Gadrael / Musa se mueve libremente sobre la pantalla mientras trabajas en cualquier pestaña.
-            </p>
-            <button
-              type="button"
-              onClick={onToggleFloatingAvatar}
-              className="w-full py-2 px-3 rounded-lg bg-fuchsia-600/25 border border-fuchsia-400/50 text-xs font-medium text-fuchsia-200 hover:bg-fuchsia-600/35 transition-colors"
-            >
-              Regresar avatar al panel lateral
-            </button>
-          </div>
-        )}
+        <MusaAvatarStage
+          mood={avatarMood}
+          scenario={scenario}
+          onSelectScenario={onSelectScenario}
+          onOpenGlobe={() => onOpenGlobe('avatar')}
+          onSpeakSample={() => {
+            onSelectScenario('dj');
+            void handleSpeak();
+          }}
+          speakingBusy={speakingBusy}
+        />
 
         {ttsUrl && (
           <div className="rounded-xl bg-[#0D0A1A]/90 border border-cyan-400/30 p-3 space-y-1.5">
@@ -198,6 +201,7 @@ export const DeveloperLaptopWorkspace: React.FC<DeveloperLaptopWorkspaceProps> =
                       type="button"
                       onClick={() => {
                         setAddressBar(bridge.url);
+                        onSelectScenario('vault');
                         void onSyncBridge(bridge.id);
                       }}
                       className="flex-1 py-1.5 px-2.5 rounded-lg bg-purple-600/25 border border-purple-400/40 text-[11px] font-medium text-purple-200 hover:bg-purple-600/35 transition-colors"
@@ -241,7 +245,7 @@ export const DeveloperLaptopWorkspace: React.FC<DeveloperLaptopWorkspaceProps> =
                 <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block" aria-hidden="true" />
                 <span className="ml-2 inline-flex items-center gap-1.5 text-xs font-display font-semibold text-white">
                   <Laptop className="w-4 h-4 text-cyan-300" />
-                  <span>Laptop Navegador · Gameta Dev</span>
+                  <span>Laptop Linux · Superagente Gadrael</span>
                 </span>
               </div>
 
@@ -250,7 +254,8 @@ export const DeveloperLaptopWorkspace: React.FC<DeveloperLaptopWorkspaceProps> =
                   type="button"
                   onClick={() => {
                     setBrowserTab('dev');
-                    setAddressBar('gameta://laptop-dev/asistente');
+                    setAddressBar('gameta://laptop-linux/superagente');
+                    onSelectScenario('repair');
                   }}
                   className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
                     browserTab === 'dev'
@@ -278,7 +283,8 @@ export const DeveloperLaptopWorkspace: React.FC<DeveloperLaptopWorkspaceProps> =
                   type="button"
                   onClick={() => {
                     setBrowserTab('bridges');
-                    setAddressBar('https://sistemobile.ai.studio/');
+                    setAddressBar('https://msn-digital.ai.studio');
+                    onSelectScenario('vault');
                   }}
                   className={`px-2.5 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
                     browserTab === 'bridges'
@@ -286,7 +292,7 @@ export const DeveloperLaptopWorkspace: React.FC<DeveloperLaptopWorkspaceProps> =
                       : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  Centro Familiar
+                  Portales y Correo
                 </button>
               </div>
             </div>
@@ -317,6 +323,47 @@ export const DeveloperLaptopWorkspace: React.FC<DeveloperLaptopWorkspaceProps> =
 
           {/* Browser Viewport Content */}
           <div className="p-5 space-y-5">
+            {/* Autonomous Device & Vision Launch Bar */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenGlobe('front')}
+                className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-[#120D24] border border-fuchsia-400/30 text-[11px] font-medium text-fuchsia-200 hover:border-cyan-400/60 transition-colors"
+              >
+                <Camera className="w-3.5 h-3.5 text-fuchsia-300 shrink-0" />
+                <span>Cámara frontal</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenGlobe('rear')}
+                className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-[#120D24] border border-fuchsia-400/30 text-[11px] font-medium text-fuchsia-200 hover:border-cyan-400/60 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                <span>Cámara trasera</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenGlobe('screen')}
+                className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-cyan-500/15 border border-cyan-400/45 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25 transition-colors"
+              >
+                <Monitor className="w-3.5 h-3.5 shrink-0" />
+                <span>Globo pantalla</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenNotifications}
+                className="relative flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-[#120D24] border border-amber-400/35 text-[11px] font-medium text-amber-200 hover:border-amber-300 transition-colors"
+              >
+                <Bell className="w-3.5 h-3.5 shrink-0" />
+                <span>Alertas correo</span>
+                {unreadMailCount > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-red-500 text-white text-[9px] font-bold">
+                    {unreadMailCount}
+                  </span>
+                )}
+              </button>
+            </div>
+
             {browserTab === 'dev' && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,5 +1,5 @@
 export interface EcosystemBridgeTarget {
-  id: 'sistemobile' | 'centro-familiar';
+  id: 'sistemobile' | 'centro-familiar' | 'msn-digital';
   name: string;
   subtitle: string;
   url: string;
@@ -13,6 +13,13 @@ export const ECOSYSTEM_BRIDGES: EcosystemBridgeTarget[] = [
     subtitle: 'Portal principal e inicio de sesión del ecosistema',
     url: 'https://sistemobile.ai.studio/',
     badge: 'Inicio de sesión',
+  },
+  {
+    id: 'msn-digital',
+    name: 'MSN Digital Correo',
+    subtitle: 'Correo y portal propietario del mismo navegador',
+    url: 'https://msn-digital.ai.studio',
+    badge: 'Correo MSN',
   },
   {
     id: 'centro-familiar',

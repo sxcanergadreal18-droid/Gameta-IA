@@ -234,7 +234,7 @@ export const IntelligenceStudio: React.FC<IntelligenceStudioProps> = ({
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* Left/Main Studio Column */}
       <section className="lg:col-span-7 space-y-5">
-        <div className="bg-[#121720] border border-white/10 rounded-xl p-5 space-y-4">
+        <div className="bg-[#09050C]/62 border border-red-500/25 rounded-xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-xl font-display font-semibold text-slate-100">
@@ -409,7 +409,7 @@ export const IntelligenceStudio: React.FC<IntelligenceStudioProps> = ({
         </div>
 
         {/* Saved Creations History */}
-        <div className="bg-[#121720] border border-white/10 rounded-xl p-5 space-y-3">
+        <div className="bg-[#09050C]/62 border border-red-500/25 rounded-xl p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-200">
               Historial guardado en nube
@@ -456,7 +456,7 @@ export const IntelligenceStudio: React.FC<IntelligenceStudioProps> = ({
 
       {/* Right Column: Smart Search & Match (gemini-embedding-2) */}
       <aside className="lg:col-span-5 space-y-5">
-        <div className="bg-[#121720] border border-white/10 rounded-xl p-5 space-y-4">
+        <div className="bg-[#09050C]/62 border border-red-500/25 rounded-xl p-5 space-y-4">
           <div>
             <h2 className="text-base font-display font-semibold text-slate-100">
               Búsqueda Semántica Multimodal

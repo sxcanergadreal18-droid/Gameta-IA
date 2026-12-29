@@ -46,8 +46,13 @@ test('validateNodeMonitorPayload accepts valid sync/ping/dispatch/bridge payload
   assert.equal(validateNodeMonitorPayload({ action: 'dispatch', prompt: '   ' }).valid, false);
 });
 
-test('validateEcosystemBridgeUrl strictly allows Sistemobile and Centro Familiar URLs only', () => {
+test('validateEcosystemBridgeUrl strictly allows verified ecosystem and Solaris door URLs only', () => {
   assert.equal(validateEcosystemBridgeUrl('https://sistemobile.ai.studio/'), true);
+  assert.equal(validateEcosystemBridgeUrl('https://msn-digital.ai.studio'), true);
+  assert.equal(validateEcosystemBridgeUrl('https://cubo-hexadecimal-matrix.ai.studio'), true);
+  assert.equal(validateEcosystemBridgeUrl('https://wesxapp-ldtel.ai.studio'), true);
+  assert.equal(validateEcosystemBridgeUrl('https://geogps-xcaner.ai.studio'), true);
+  assert.equal(validateEcosystemBridgeUrl('https://sxcaner-web-9486.ai.studio'), true);
   assert.equal(
     validateEcosystemBridgeUrl(
       'https://aistudio.google.com/apps/b5d9c80d-9e16-402d-8f60-6fa7a23c99ae?showPreview=true&showAssistant=true',
@@ -56,6 +61,7 @@ test('validateEcosystemBridgeUrl strictly allows Sistemobile and Centro Familiar
   );
   assert.equal(validateEcosystemBridgeUrl('javascript:alert(1)'), false);
   assert.equal(validateEcosystemBridgeUrl('https://evil.example.com/'), false);
+  assert.equal(validateEcosystemBridgeUrl('https://cubo-hexadecimal-matrix.ai.studio.evil.com/'), false);
 });
 
 test('clampString trims and bounds string lengths', () => {

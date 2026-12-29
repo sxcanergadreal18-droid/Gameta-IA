@@ -1,6 +1,6 @@
 {
   "name": "Gameta",
   "description": "Plataforma de IA generativa multimodal impulsada por el motor de Gemini con estudio 3D, generación de imagen/video/música, voz en vivo, búsqueda semántica y monitor de nodos.",
-  "requestFramePermissions": ["microphone"],
+  "requestFramePermissions": ["microphone", "camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

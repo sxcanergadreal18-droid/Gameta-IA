@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -27,6 +28,11 @@ import {
   ECOSYSTEM_BRIDGES,
   buildGametaSystemInstruction,
 } from './src/data/gametaMemories.ts';
+import {
+  EmailNotificationRecord,
+  validateEmailNotificationPayload,
+  validateVisionPayload,
+} from './src/utils/superAgent.ts';
 
 const PORT = 3000;
 
@@ -167,7 +173,18 @@ const nodeRegistry: Record<string, NodeRegistryEntry> = {
     id: 'node-family-bridge',
     label: 'Puente Centro Familiar',
     model: 'gameta-ecosystem-bridge',
-    capability: 'Enlace con sistemobile.ai.studio y Centro Familiar Superagentes',
+    capability: 'Enlace con sistemobile.ai.studio, msn-digital.ai.studio y Centro Familiar',
+    status: 'online',
+    latencyMs: 0,
+    requestsCount: 0,
+    lastError: null,
+    lastUpdated: new Date().toISOString(),
+  },
+  'node-vision-agent': {
+    id: 'node-vision-agent',
+    label: 'Visión Superagente',
+    model: 'gemini-3.5-flash-lite',
+    capability: 'Cámara frontal, trasera y video pantalla en modo Globo',
     status: 'online',
     latencyMs: 0,
     requestsCount: 0,
@@ -192,6 +209,18 @@ function recordNodeMetric(
 }
 
 const embeddingCache = new Map<string, number[]>();
+const emailNotifications: EmailNotificationRecord[] = [];
+const MAX_EMAIL_NOTIFICATIONS = 50;
+
+function verifyWebhookSecret(provided: string | undefined): boolean {
+  const expected = process.env.MSN_WEBHOOK_SECRET?.trim();
+  if (!expected) return true;
+  if (!provided) return false;
+  const a = Buffer.from(provided.trim());
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 const ALLOWED_INTELLIGENCE_MODELS = new Set([
   'gemini-4-hydrogen',
@@ -1008,6 +1037,115 @@ async function startServer() {
     }
   });
 
+  // Multimodal Vision Agent (front camera, rear camera, screen capture)
+  app.post('/api/gemini/vision', async (req, res) => {
+    const start = Date.now();
+    const validation = validateVisionPayload(req.body);
+    if (!validation.valid || !validation.value) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+
+    const { imageBase64, mimeType, source, question, activeMemoryIds } = validation.value;
+    const sourceLabel =
+      source === 'front'
+        ? 'cámara frontal'
+        : source === 'rear'
+          ? 'cámara trasera'
+          : source === 'screen'
+            ? 'pantalla compartida'
+            : 'imagen subida';
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: {
+          parts: [
+            { inlineData: { mimeType, data: imageBase64 } },
+            {
+              text: `Fuente visual: ${sourceLabel}. Consulta del desarrollador: ${question}`,
+            },
+          ],
+        },
+        config: {
+          systemInstruction:
+            buildGametaSystemInstruction(activeMemoryIds) +
+            '\nResponde en máximo 3 frases claras y accionables en español.',
+        },
+      });
+
+      const latencyMs = Date.now() - start;
+      recordNodeMetric('node-vision-agent', latencyMs, 'online', null);
+      res.json({
+        model: 'gemini-3.5-flash-lite',
+        source,
+        text: response.text ?? '',
+        latencyMs,
+      });
+    } catch (err) {
+      const parsed = formatGeminiError(err);
+      recordNodeMetric('node-vision-agent', Date.now() - start, 'error', parsed.message);
+      res.status(parsed.status).json({ error: parsed.message });
+    }
+  });
+
+  // Email Notification Center (Gmail + MSN Digital webhook alerts, zero passwords stored)
+  app.get('/api/notifications/email', (_req, res) => {
+    res.json({
+      notifications: emailNotifications,
+      unreadCount: emailNotifications.filter((n) => !n.read).length,
+      webhookProtected: Boolean(process.env.MSN_WEBHOOK_SECRET?.trim()),
+    });
+  });
+
+  app.post('/api/notifications/email', (req, res) => {
+    const providedSecret = req.header('x-webhook-secret');
+    if (!verifyWebhookSecret(providedSecret)) {
+      res.status(401).json({ error: 'Encabezado x-webhook-secret inválido.' });
+      return;
+    }
+
+    const validation = validateEmailNotificationPayload(req.body);
+    if (!validation.valid || !validation.value) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+
+    const entry: EmailNotificationRecord = {
+      id: `mail_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`,
+      ...validation.value,
+      receivedAt: new Date().toISOString(),
+      read: false,
+    };
+    emailNotifications.unshift(entry);
+    if (emailNotifications.length > MAX_EMAIL_NOTIFICATIONS) {
+      emailNotifications.length = MAX_EMAIL_NOTIFICATIONS;
+    }
+    recordNodeMetric('node-family-bridge', 5, 'online', null);
+
+    res.status(201).json({
+      notification: entry,
+      unreadCount: emailNotifications.filter((n) => !n.read).length,
+      notifications: emailNotifications,
+    });
+  });
+
+  app.post('/api/notifications/email/read', (req, res) => {
+    const id = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
+    if (id === 'all') {
+      emailNotifications.forEach((n) => {
+        n.read = true;
+      });
+    } else if (id) {
+      const target = emailNotifications.find((n) => n.id === id);
+      if (target) target.read = true;
+    }
+    res.json({
+      notifications: emailNotifications,
+      unreadCount: emailNotifications.filter((n) => !n.read).length,
+    });
+  });
+
   // Vite dev middleware or production static assets
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
@@ -1160,6 +1298,24 @@ async function startServer() {
             }
             if (msg.text) {
               session.sendRealtimeInput({ text: String(msg.text) });
+            }
+            if (
+              msg.image &&
+              typeof msg.image === 'string' &&
+              msg.image.length > 0 &&
+              msg.image.length <= 2_500_000
+            ) {
+              const mime =
+                msg.imageMimeType === 'image/png' || msg.imageMimeType === 'image/webp'
+                  ? msg.imageMimeType
+                  : 'image/jpeg';
+              try {
+                session.sendRealtimeInput({
+                  video: { data: msg.image, mimeType: mime },
+                });
+              } catch {
+                // Ignore unsupported frame gracefully so live audio continues
+              }
             }
           } catch {
             // ignore malformed frame

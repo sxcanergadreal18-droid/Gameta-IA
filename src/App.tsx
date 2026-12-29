@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { ExternalLink, LogOut, X } from 'lucide-react';
+import { Bell, ExternalLink, Globe2, LogOut, X } from 'lucide-react';
 import {
   CreationRecord,
   KeepNoteRecord,
@@ -20,20 +20,27 @@ import {
 import type { NodeRegistryEntry } from './utils/gametaMath';
 import {
   AVATAR_ASSET_PATH,
-  CYBERPUNK_BG_PATH,
   GAMETA_CORE_MEMORIES,
-  MATRIX_STARS_BG_PATH,
 } from './data/gametaMemories';
 import { ConfirmModal } from './components/ConfirmModal';
 import { IntelligenceStudio } from './components/IntelligenceStudio';
 import { DeveloperLaptopWorkspace } from './components/DeveloperLaptopWorkspace';
-import { MusaAvatarStage } from './components/MusaAvatarStage';
+import { EmailNotificationDrawer } from './components/EmailNotificationDrawer';
+import { SuperAgentGlobe } from './components/SuperAgentGlobe';
+import { SxcanrCubeBackdrop } from './components/SxcanrCubeBackdrop';
 import { ThreeSceneViewport } from './components/ThreeSceneViewport';
 import { MultimediaStudio } from './components/MultimediaStudio';
 import { VoiceAudioStudio } from './components/VoiceAudioStudio';
 import { NodeMonitorWorkspace } from './components/NodeMonitorWorkspace';
+import { SolarisCubeWorkspace } from './components/SolarisCubeWorkspace';
+import {
+  AvatarScenarioId,
+  EmailNotificationRecord,
+  VisionSourceMode,
+  pickScenarioForTab,
+} from './utils/superAgent';
 
-type TabId = 'studio' | 'laptop' | '3d' | 'media' | 'voice' | 'nodes';
+type TabId = 'studio' | 'laptop' | '3d' | 'media' | 'voice' | 'nodes' | 'solaris';
 
 interface NavTab {
   id: TabId;
@@ -47,6 +54,7 @@ const NAV_TABS: NavTab[] = [
   { id: 'media', label: 'Multimedia' },
   { id: 'voice', label: 'Voz y Audio' },
   { id: 'nodes', label: 'Monitor Nodos' },
+  { id: 'solaris', label: 'Núcleo Solaris · Cubo' },
 ];
 
 interface PendingConfirmation {
@@ -85,7 +93,20 @@ export default function App() {
   const [activeMemoryIds, setActiveMemoryIds] = useState<string[]>(() =>
     GAMETA_CORE_MEMORIES.map((m) => m.id),
   );
-  const [floatingAvatar, setFloatingAvatar] = useState(false);
+  const [avatarScenario, setAvatarScenario] = useState<AvatarScenarioId>(() =>
+    pickScenarioForTab(parseInitialTab()),
+  );
+  const [globeOpen, setGlobeOpen] = useState(false);
+  const [globeExpanded, setGlobeExpanded] = useState(true);
+  const [globeSource, setGlobeSource] = useState<VisionSourceMode>('avatar');
+
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [emailNotifications, setEmailNotifications] = useState<EmailNotificationRecord[]>([]);
+  const [unreadMailCount, setUnreadMailCount] = useState(0);
+  const [webhookProtected, setWebhookProtected] = useState(false);
+  const [browserAlertsEnabled, setBrowserAlertsEnabled] = useState(false);
+  const lastUnreadRef = useRef(0);
+
   const [bridgeStatus, setBridgeStatus] = useState<string | null>(null);
 
   const callPostApi = useCallback(
@@ -181,10 +202,10 @@ export default function App() {
   );
 
   const syncBridge = useCallback(
-    async (bridgeId: 'sistemobile' | 'centro-familiar') => {
+    async (bridgeId: 'sistemobile' | 'centro-familiar' | 'msn-digital') => {
       try {
         const data = await callPostApi({ action: 'bridge', bridgeTarget: bridgeId });
-        const bridgeInfo = data.bridge as { name?: string; url?: string } | undefined;
+        const bridgeInfo = data.connectedBridge as { name?: string; url?: string } | undefined;
         setBridgeStatus(
           `Puente enlazado con ${bridgeInfo?.name || bridgeId} vía POST /api (${new Date().toLocaleTimeString()})`,
         );
@@ -196,6 +217,103 @@ export default function App() {
     },
     [callPostApi],
   );
+
+  const openGlobeWithSource = useCallback((source: VisionSourceMode = 'avatar') => {
+    setGlobeSource(source);
+    setGlobeOpen(true);
+    setGlobeExpanded(true);
+  }, []);
+
+  const refreshEmailNotifications = useCallback(async () => {
+    try {
+      const res = await fetch('/api/notifications/email');
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        notifications?: EmailNotificationRecord[];
+        unreadCount?: number;
+        webhookProtected?: boolean;
+      };
+      const nextList = Array.isArray(data.notifications) ? data.notifications : [];
+      const nextUnread = typeof data.unreadCount === 'number' ? data.unreadCount : 0;
+      setEmailNotifications(nextList);
+      setUnreadMailCount(nextUnread);
+      setWebhookProtected(Boolean(data.webhookProtected));
+
+      if (
+        browserAlertsEnabled &&
+        nextUnread > lastUnreadRef.current &&
+        nextList[0] &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        const newest = nextList[0];
+        new Notification(
+          newest.source === 'msn-digital' ? 'Nuevo correo MSN Digital' : 'Nuevo correo Gmail',
+          { body: `${newest.sender}: ${newest.subject}` },
+        );
+      }
+      lastUnreadRef.current = nextUnread;
+    } catch {
+      // Ignore transient poll errors silently
+    }
+  }, [browserAlertsEnabled]);
+
+  const handleToggleBrowserAlerts = useCallback(async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setNotice({
+        type: 'error',
+        text: 'Tu navegador actual no soporta notificaciones emergentes.',
+      });
+      return;
+    }
+    if (browserAlertsEnabled) {
+      setBrowserAlertsEnabled(false);
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      setBrowserAlertsEnabled(true);
+      setNotice({
+        type: 'success',
+        text: 'Alertas emergentes activadas para Gmail y MSN Digital.',
+      });
+    } else {
+      setNotice({
+        type: 'error',
+        text: 'Permiso de notificaciones denegado en el navegador.',
+      });
+    }
+  }, [browserAlertsEnabled]);
+
+  const handleMarkAllNotificationsRead = useCallback(async () => {
+    const res = await fetch('/api/notifications/email/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'all' }),
+    });
+    if (res.ok) {
+      await refreshEmailNotifications();
+    }
+  }, [refreshEmailNotifications]);
+
+  const handleSendTestMsnAlert = useCallback(async () => {
+    const res = await fetch('/api/notifications/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: 'msn-digital',
+        sender: 'sistema@msndigital.com',
+        subject: 'Confirmación de canal de alertas MSN Digital',
+        snippet: 'El canal de notificaciones hacia Gameta está activo y verificado.',
+      }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      throw new Error(data.error || 'No se pudo enviar la alerta de prueba.');
+    }
+    await refreshEmailNotifications();
+  }, [refreshEmailNotifications]);
 
   const toggleMemory = useCallback((memoryId: string) => {
     setActiveMemoryIds((prev) =>
@@ -221,7 +339,12 @@ export default function App() {
 
   useEffect(() => {
     void syncNodes();
-  }, [syncNodes]);
+    void refreshEmailNotifications();
+    const timer = window.setInterval(() => {
+      void refreshEmailNotifications();
+    }, 25000);
+    return () => window.clearInterval(timer);
+  }, [syncNodes, refreshEmailNotifications]);
 
   useEffect(() => {
     const unsubscribe = initAuth((authUser) => {
@@ -368,28 +491,11 @@ export default function App() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#070510] text-slate-100 flex flex-col">
-      {activeTab !== '3d' && (
-        <div
-          className="fixed inset-0 pointer-events-none z-0 overflow-hidden"
-          aria-hidden="true"
-        >
-          <img
-            src={CYBERPUNK_BG_PATH}
-            alt=""
-            className="w-full h-full object-cover opacity-50 saturate-150"
-          />
-          <img
-            src={MATRIX_STARS_BG_PATH}
-            alt=""
-            className="absolute inset-0 w-full h-full object-cover opacity-38 mix-blend-screen"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#070510]/72 via-[#0B061A]/62 to-[#060814]/80" />
-        </div>
-      )}
+    <div className="relative min-h-screen bg-[#050207] text-slate-100 flex flex-col">
+      {activeTab !== '3d' && <SxcanrCubeBackdrop />}
 
       {/* Top Bar: 3 clearly separated zones (Brand / Nav / Auth + Sistemobile) */}
-      <header className="sticky top-0 z-30 bg-[#0A0716]/90 border-b border-fuchsia-400/20">
+      <header className="sticky top-0 z-30 bg-[#08040B]/84 border-b border-red-500/25">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 min-h-[4.25rem] py-2 flex flex-wrap md:flex-nowrap items-center justify-between gap-4 md:gap-6">
           {/* Zone 1: Brand Wordmark + Pink-Haired Musa Avatar */}
           <div className="flex items-center gap-2.5 shrink-0">
@@ -414,7 +520,10 @@ export default function App() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    setAvatarScenario(pickScenarioForTab(tab.id));
+                  }}
                   className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active
                       ? 'bg-gradient-to-r from-fuchsia-500 to-cyan-500 text-slate-950 font-semibold shadow-[0_0_14px_rgba(34,211,238,0.28)]'
@@ -427,14 +536,51 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Sistemobile Entry Link & Account Action */}
-          <div className="order-2 md:order-3 flex items-center gap-2.5 shrink-0">
+          {/* Zone 3: Globe Superagent, Mail Notifications, Sistemobile & Account */}
+          <div className="order-2 md:order-3 flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (!globeOpen) {
+                  openGlobeWithSource('avatar');
+                } else {
+                  setGlobeExpanded((v) => !v);
+                }
+              }}
+              aria-label="Activar globo en vivo de superagente"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                globeOpen
+                  ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                  : 'bg-[#140D28] border-fuchsia-400/40 text-fuchsia-200 hover:border-cyan-400/70'
+              }`}
+            >
+              <Globe2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Globo</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setNotificationsOpen(true);
+                void refreshEmailNotifications();
+              }}
+              aria-label="Abrir alertas de correo Gmail y MSN Digital"
+              className="relative p-2 rounded-lg bg-[#140D28] border border-white/15 text-slate-200 hover:border-cyan-400/60 hover:text-cyan-200 transition-colors shrink-0"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              {unreadMailCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">
+                  {unreadMailCount > 9 ? '9+' : unreadMailCount}
+                </span>
+              )}
+            </button>
+
             <a
               href="https://sistemobile.ai.studio/"
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => void syncBridge('sistemobile')}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#140D28] border border-cyan-400/40 text-xs font-medium text-cyan-200 hover:border-fuchsia-400/70 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#140D28] border border-cyan-400/40 text-xs font-medium text-cyan-200 hover:border-fuchsia-400/70 hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               <span>Sistemobile</span>
               <ExternalLink className="w-3.5 h-3.5 text-cyan-300" />
@@ -533,8 +679,14 @@ export default function App() {
             onToggleMemory={toggleMemory}
             onSyncBridge={syncBridge}
             bridgeStatus={bridgeStatus}
-            floatingAvatar={floatingAvatar}
-            onToggleFloatingAvatar={() => setFloatingAvatar((v) => !v)}
+            scenario={avatarScenario}
+            onSelectScenario={setAvatarScenario}
+            onOpenGlobe={openGlobeWithSource}
+            onOpenNotifications={() => {
+              setNotificationsOpen(true);
+              void refreshEmailNotifications();
+            }}
+            unreadMailCount={unreadMailCount}
             isSignedIn={Boolean(user)}
             onSaveToMemory={handleSaveNote}
             onRefreshNodes={syncNodes}
@@ -577,16 +729,37 @@ export default function App() {
             onRequestCreateMeet={handleRequestCreateMeet}
           />
         )}
+
+        {activeTab === 'solaris' && <SolarisCubeWorkspace />}
       </main>
 
-      {floatingAvatar && (
-        <MusaAvatarStage
-          floating
-          mood="idle"
-          onToggleFloating={() => setFloatingAvatar(false)}
-          statusLine={`${activeMemoryIds.length} memorias activas`}
-        />
-      )}
+      <SuperAgentGlobe
+        open={globeOpen}
+        expanded={globeExpanded}
+        scenario={avatarScenario}
+        activeMemoryIds={activeMemoryIds}
+        initialSource={globeSource}
+        onToggleExpand={() => setGlobeExpanded((v) => !v)}
+        onClose={() => setGlobeOpen(false)}
+        onScenarioChange={setAvatarScenario}
+        onRefreshNodes={syncNodes}
+      />
+
+      <EmailNotificationDrawer
+        open={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
+        notifications={emailNotifications}
+        unreadCount={unreadMailCount}
+        webhookProtected={webhookProtected}
+        isSignedIn={Boolean(user)}
+        userEmail={user?.email ?? null}
+        browserAlertsEnabled={browserAlertsEnabled}
+        onToggleBrowserAlerts={handleToggleBrowserAlerts}
+        onRefresh={refreshEmailNotifications}
+        onMarkAllRead={handleMarkAllNotificationsRead}
+        onSendTestMsnAlert={handleSendTestMsnAlert}
+        onSyncMsnBridge={() => syncBridge('msn-digital')}
+      />
 
       <ConfirmModal
         open={Boolean(pendingConfirm)}

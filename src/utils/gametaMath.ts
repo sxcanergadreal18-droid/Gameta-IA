@@ -83,6 +83,11 @@ export function validateNodeMonitorPayload(body: unknown): {
 
 const ALLOWED_ECOSYSTEM_PREFIXES = [
   'https://sistemobile.ai.studio',
+  'https://msn-digital.ai.studio',
+  'https://cubo-hexadecimal-matrix.ai.studio',
+  'https://wesxapp-ldtel.ai.studio',
+  'https://geogps-xcaner.ai.studio',
+  'https://sxcaner-web-9486.ai.studio',
   'https://aistudio.google.com/apps/b5d9c80d-9e16-402d-8f60-6fa7a23c99ae',
 ];
 
@@ -90,7 +95,9 @@ export function validateEcosystemBridgeUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl.trim());
     if (parsed.protocol !== 'https:') return false;
-    return ALLOWED_ECOSYSTEM_PREFIXES.some((prefix) => parsed.href.startsWith(prefix));
+    return ALLOWED_ECOSYSTEM_PREFIXES.some((prefix) =>
+      prefix.includes('/apps/') ? parsed.href.startsWith(prefix) : parsed.origin === prefix,
+    );
   } catch {
     return false;
   }
